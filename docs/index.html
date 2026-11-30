@@ -467,7 +467,7 @@ function resize(w, h) {
 resize(app.clientWidth, app.clientHeight);
 
 window.__dur = DUR;
-window.__seek = (t) => { seek(t); renderer.render(scene, camera); };
+window.__seek = (t) => { seek(t); renderer.render(scene, camera); if (t >= DUR) stuck = true; };
 window.__resize = resize;
 
 // ================= 交互层 =================
