@@ -371,6 +371,15 @@ const CAM_END  = { p: new THREE.Vector3(1.45, 2.45, 4.90), l: new THREE.Vector3(
 
 // 小票贴墙终点
 const STICK = { x: 0.08, y: 1.62, z: WALL_Z + 0.012, scale: 0.86 };
+// 每张票落在墙上的不同位置（最多 5 张，避免重叠）
+const SPOTS = [
+  { x:  0.08, y: 1.62, r: -0.016 },
+  { x: -0.80, y: 1.52, r:  0.040 },
+  { x:  0.96, y: 1.55, r: -0.044 },
+  { x: -1.58, y: 1.58, r:  0.024 },
+  { x:  1.74, y: 1.48, r: -0.030 },
+];
+let spotIdx = 0;
 
 function seek(t) {
   t = Math.max(0, Math.min(t, DUR));   // 不取模：结尾停住，小票一直贴在墙上
@@ -394,11 +403,12 @@ function seek(t) {
 
   if (t >= 5.30) {
     const e = easeInOut(clamp01((t - 5.30) / 1.7));
-    px = lerp(0, STICK.x, e);
-    py = lerp(SLOT_Y + REC_H / 2 + 0.05, STICK.y, e);
+    const SP = SPOTS[spotIdx % SPOTS.length];
+    px = lerp(0, SP.x, e);
+    py = lerp(SLOT_Y + REC_H / 2 + 0.05, SP.y, e);
     pz = lerp(0.06, STICK.z, e);
     rotX = lerp(-0.012, 0, e);
-    rotZ = lerp(0, -0.016, e);
+    rotZ = lerp(0, SP.r, e);
     sc = lerp(1, STICK.scale, e);
     if (e > 0.995) clipping = false;
   }
@@ -482,6 +492,32 @@ const wallPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -WALL_Z);
 let dragging = false;
 const dragOffset = new THREE.Vector3();
 let stuck = false;
+let dragTarget = null;
+
+// ===== 贴墙存档：每打一张就留一张，最多 MAX_STUCK 张 =====
+const stuckList = [];
+const MAX_STUCK = 5;
+
+function freezeActive() {
+  const c = receipt.clone();                 // 复制当前形态（含弯曲后的几何）
+  c.geometry = receipt.geometry.clone();
+  c.material = receipt.material.clone();
+  c.material.clippingPlanes = [];            // 存档的票不再裁剪
+  c.material.needsUpdate = true;
+  c.castShadow = true;
+  c.position.copy(receipt.position);
+  c.rotation.copy(receipt.rotation);
+  c.scale.copy(receipt.scale);
+  scene.add(c);
+  stuckList.push(c);
+  // 超出上限：移除最早的一张
+  while (stuckList.length > MAX_STUCK) {
+    const old = stuckList.shift();
+    scene.remove(old);
+    old.geometry.dispose();
+    old.material.dispose();
+  }
+}
 
 function hitWall(ev) {
   const r = cv.getBoundingClientRect();
@@ -491,22 +527,26 @@ function hitWall(ev) {
   const p = new THREE.Vector3();
   return raycaster.ray.intersectPlane(wallPlane, p) ? p : null;
 }
-function overReceipt(ev) {
+function pickReceipt(ev) {
   const r = cv.getBoundingClientRect();
   ndc.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
   ndc.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
   raycaster.setFromCamera(ndc, camera);
-  return raycaster.intersectObject(receipt, false).length > 0;
+  const hits = raycaster.intersectObjects([receipt, ...stuckList], false);
+  return hits.length ? hits[0].object : null;
 }
 
 cv.addEventListener("pointerdown", (ev) => {
   if (playing || !stuck) return;
   const p = hitWall(ev);
   if (!p) return;
-  if (overReceipt(ev)) {
-    dragOffset.copy(receipt.position).sub(p);   // 抓取点在票上的相对位置
+  const picked = pickReceipt(ev);
+  if (picked) {
+    dragTarget = picked;                         // 抓住的就是这张票
+    dragOffset.copy(dragTarget.position).sub(p);
   } else {
-    dragOffset.set(0, 0, 0);                     // 点空白墙 = 移过去
+    dragTarget = receipt;                        // 点空白墙 = 当前这张移过去
+    dragOffset.set(0, 0, 0);
   }
   dragging = true;
   cv.style.cursor = "grabbing";
@@ -516,21 +556,22 @@ cv.addEventListener("pointerdown", (ev) => {
 cv.addEventListener("pointermove", (ev) => {
   if (!stuck) return;
   if (!dragging) {
-    cv.style.cursor = overReceipt(ev) ? "grab" : "default";
+    cv.style.cursor = pickReceipt(ev) ? "grab" : "default";
     return;
   }
   const p = hitWall(ev);
   if (!p) return;
+  const t = dragTarget || receipt;
   const np = p.clone().add(dragOffset);
   // 限制在墙面可视范围内
-  receipt.position.set(
+  t.position.set(
     Math.max(-2.6, Math.min(2.6, np.x)),
     Math.max(0.45, Math.min(2.75, np.y)),
     STICK.z
   );
-  receipt.rotation.x = 0;
-  receipt.rotation.z = 0;
-  receipt.scale.setScalar(STICK.scale);
+  t.rotation.x = 0;
+  t.rotation.z = 0;
+  t.scale.setScalar(STICK.scale);
   applyFreeCamera();
   renderer.render(scene, camera);
 });
@@ -545,6 +586,8 @@ cv.addEventListener("pointerup", (ev) => {
 // --- 播放 ---
 btn.addEventListener("click", () => {
   if (playing) return;
+  if (stuck) freezeActive();          // ← 上一张先钉在墙上，再打新的
+  spotIdx = stuckList.length % SPOTS.length;   // 新的一张换位置，避免叠在一起
   playing = true; stuck = false;
   playT0 = performance.now() / 1000;
   freeZoom = 1;
