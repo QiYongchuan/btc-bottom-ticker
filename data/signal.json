@@ -1,0 +1,43 @@
+{
+  "generatedAt": "2026-11-30T09:44:32.371Z",
+  "price": 59265.5,
+  "chg24h": 1.14,
+  "high24h": 60999.2,
+  "low24h": 58240.2,
+  "vol24hBtc": 5504.58,
+  "ma200": 71578.96,
+  "ma200w": 68495.08,
+  "rsi14": 35.2,
+  "daysSinceGenesis": 6540,
+  "growthValuation": 187488.25,
+  "ahr999": 0.2617,
+  "ahr999Signal": {
+    "level": "BUY",
+    "label": "抄底区",
+    "desc": "历史统计上的深度低估区间"
+  },
+  "fng": 19,
+  "fngLabel": "Extreme Fear",
+  "fngSignal": {
+    "level": "BUY",
+    "label": "极度恐惧"
+  },
+  "fngHistory7": [
+    19,
+    11,
+    10,
+    12,
+    11,
+    13,
+    11
+  ],
+  "fundingRate": 0.0000510216124635,
+  "below200w": true,
+  "dist200w": -13.474804083548905,
+  "dist200d": -17.20262895396637,
+  "verdict": "STRONG_BUY",
+  "dataPoints": {
+    "d1": 300,
+    "w1": 300
+  }
+}

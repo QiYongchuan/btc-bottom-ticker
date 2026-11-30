@@ -1,0 +1,25 @@
+{
+  "name": "btc-bottom-ticker",
+  "version": "1.0.0",
+  "description": "BTC 熊市抄底指标终端：Ahr999 + 200 日均线/200 周均线 + RSI + 恐慌贪婪指数，输出 58mm 热敏小票与 ESP32 OLED 屏",
+  "type": "commonjs",
+  "scripts": {
+    "fetch": "node host/fetch-data.cjs",
+    "compute": "node host/compute.cjs",
+    "receipt": "node host/render-receipt.cjs",
+    "all": "node host/fetch-data.cjs && node host/compute.cjs && node host/render-receipt.cjs"
+  },
+  "keywords": [
+    "bitcoin",
+    "ahr999",
+    "dca",
+    "esp32",
+    "thermal-printer",
+    "okx"
+  ],
+  "author": "DeepSeek Hammer",
+  "license": "MIT",
+  "devDependencies": {
+    "playwright": "^1.57.0"
+  }
+}
