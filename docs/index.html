@@ -96,9 +96,9 @@ key.position.set(-3.4, 6.4, 3.6);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
 key.shadow.camera.near = 1; key.shadow.camera.far = 22;
-const D = 5.2;
-key.shadow.camera.left = -D; key.shadow.camera.right = D;
-key.shadow.camera.top = D; key.shadow.camera.bottom = -D;
+const SHADOW_SPAN = 5.2;
+key.shadow.camera.left = -SHADOW_SPAN; key.shadow.camera.right = SHADOW_SPAN;
+key.shadow.camera.top = SHADOW_SPAN; key.shadow.camera.bottom = -SHADOW_SPAN;
 key.shadow.bias = -0.0007; key.shadow.radius = 3;
 scene.add(key);
 const rim = new THREE.DirectionalLight(0xdfe8ff, 0.5); rim.position.set(4.5, 3, -4); scene.add(rim);
@@ -185,6 +185,23 @@ printer.add(led);
 
 // ================= 小票（高清纹理） =================
 const REC_W = 0.78, REC_H = 2.30;
+
+// 票面数据（默认用快照；页面加载后会尝试抓 OKX 实时数据覆盖）
+const D = {
+  price: 59265.50, chg: 1.14, hi: 60999.2, lo: 58240.2,
+  ma200: 71578.96, dist200: -17.20, ma200w: 68495.08,
+  below200w: true, dist200w: -13.47, rsi: 35.2,
+  ahr: 0.2617, fng: 19, fngLabel: "EXTREME FEAR",
+  fng7: "19/11/10/12/11/13/11",
+  signal: "强定投区 · STRONG BUY",
+  action: "分批建仓 / 场内定投",
+  prev30: 77982.50,
+  ts: new Date(),
+  live: false,
+};
+const fmtMoney = (n) => "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtShort = (n) => Math.round(Number(n)).toLocaleString("en-US");
+const fmtPct = (n) => (n > 0 ? "+" : "") + Number(n).toFixed(2) + "%";
 const TEX_W = 1040, TEX_H = 3120;   // 2x 分辨率，兼顾清晰与热敏纸质感
 let receiptCanvas = null;
 
@@ -208,40 +225,40 @@ function makeReceiptTexture() {
   g.fillRect(68, 316, W - 136, 8);
 
   txt("BTC/USDT", 68, 452, M4);
-  txt("$59,265.50", W - 68, 452, M2, "right");
-  txt("24h 涨跌", 68, 536, M3);   txt("+1.14%", W - 68, 536, M3, "right");
-  txt("24h 高 / 低", 68, 604, M3); txt("60,999 / 58,240", W - 68, 604, M3, "right");
+  txt(fmtMoney(D.price), W - 68, 452, M2, "right");
+  txt("24h 涨跌", 68, 536, M3);   txt(fmtPct(D.chg), W - 68, 536, M3, "right");
+  txt("24h 高 / 低", 68, 604, M3); txt(fmtShort(D.hi) + " / " + fmtShort(D.lo), W - 68, 604, M3, "right");
   dashed(660);
 
   txt("▶ AHR999 囤币指数", 68, 744, M3);
-  txt("0.2617", 68, 848, M2);
-  txt("抄底区", W - 68, 848, M3, "right");
+  txt(D.ahr.toFixed(4), 68, 848, M2);
+  txt(D.ahr < 0.45 ? "抄底区" : (D.ahr <= 1.2 ? "定投区" : "高估区"), W - 68, 848, M3, "right");
   g.strokeStyle = "#111"; g.lineWidth = 5; g.strokeRect(68, 896, W - 136, 52);
-  g.fillStyle = "#111"; g.fillRect(74, 902, Math.round((0.2617 / 1.2) * (W - 148)), 40);
+  g.fillStyle = "#111"; g.fillRect(74, 902, Math.round((Math.min(D.ahr, 1.2) / 1.2) * (W - 148)), 40);
   txt("0", 68, 1004, M3); txt("1.2", W - 68, 1004, M3, "right");
   dashed(1048);
 
   const row = (k, v, y) => { txt(k, 68, y, M3); txt(v, W - 68, y, M3, "right"); };
-  row("200 日均线", "$71,578.96", 1148);
-  row("偏离", "-17.20%", 1216);
+  row("200 日均线", fmtMoney(D.ma200), 1148);
+  row("偏离", fmtPct(D.dist200), 1216);
   dashed(1272);
 
   txt("▶ 恐慌与贪婪指数", 68, 1356, M3);
-  txt("19", 68, 1460, M2);
-  txt("EXTREME FEAR", W - 68, 1460, M3, "right");
-  row("近 7 日", "19/11/10/12/11/13/11", 1536);
+  txt(String(D.fng), 68, 1460, M2);
+  txt(D.fngLabel, W - 68, 1460, M3, "right");
+  row("近 7 日", D.fng7, 1536);
   dashed(1592);
 
   txt("▶ 长期成本线", 68, 1676, M3);
-  row("200 周均线", "$68,495.08", 1764);
-  row("是否跌破", "已跌破 -13.47%", 1832);
-  row("RSI(14)", "35.2", 1900);
+  row("200 周均线", fmtMoney(D.ma200w), 1764);
+  row("是否跌破", (D.below200w ? "已跌破 " : "未跌破 +") + fmtPct(D.dist200w).replace(/^\+/, ""), 1832);
+  row("RSI(14)", D.rsi.toFixed(1), 1900);
   dashed(1956);
 
   g.strokeStyle = "#111"; g.lineWidth = 8; g.strokeRect(68, 2008, W - 136, 208);
   txt("SIGNAL", W / 2, 2084, M3, "center");
-  txt("强定投区 · STRONG BUY", W / 2, 2172, M1, "center");
-  row("动作建议", "分批建仓 / 场内定投", 2280);
+  txt(D.signal, W / 2, 2172, M1, "center");
+  row("动作建议", D.action, 2280);
   dashed(2336);
 
   const bars = [72,70,66,61,58,63,60,55,52,49,45,41,38,42,36,33,30,34,28,25,22,19,17,21,16,13,10,8,12,9];
@@ -250,11 +267,11 @@ function makeReceiptTexture() {
     const h = Math.round((b / maxB) * 300);
     g.fillRect(68 + i * bw + 4, 2660 - h, bw - 8, h);
   });
-  txt("30 日前 $77,982.50", 68, 2724, M3);
-  txt("今日 $59,265.50", W - 68, 2724, M3, "right");
+  txt("30 日前 " + fmtMoney(D.prev30), 68, 2724, M3);
+  txt("今日 " + fmtMoney(D.price), W - 68, 2724, M3, "right");
   dashed(2784);
 
-  const now = new Date();
+  const now = D.ts;
   const tsStr = now.getFullYear() + "-" +
     String(now.getMonth() + 1).padStart(2, "0") + "-" +
     String(now.getDate()).padStart(2, "0") + " " +
@@ -262,7 +279,7 @@ function makeReceiptTexture() {
     String(now.getMinutes()).padStart(2, "0") + ":" +
     String(now.getSeconds()).padStart(2, "0") + " (UTC+8)";
   txt(tsStr, W / 2, 2864, M3, "center");
-  txt("数据源 OKX /api/v5 + alternative.me", W / 2, 2924, M3, "center");
+  txt(D.live ? "数据 OKX /api/v5 实时 + alternative.me" : "数据 OKX /api/v5 快照 + alternative.me", W / 2, 2924, M3, "center");
   txt("非投资建议 · 仅作工具演示", W / 2, 2984, M3, "center");
   txt("我真的没有拼多多 出品", W / 2, 3064, 'bold 46px "Cascadia Code", Consolas, monospace', "center");
 
@@ -306,6 +323,67 @@ function bendPaper(amount) {
   }
   rpos.needsUpdate = true;
 }
+
+// ================= 实时行情（OKX 公开接口，CORS 已放行） =================
+function rebuildReceipt() {
+  const tex = makeReceiptTexture();
+  if (receipt.material.map) receipt.material.map.dispose();
+  receipt.material.map = tex;
+  receipt.material.needsUpdate = true;
+  const tl = document.querySelector(".tagline");
+  if (tl) {
+    tl.innerHTML = `Ahr999 <b>${D.ahr.toFixed(4)}</b><br/>FNG <b>${D.fng}</b> ${D.fngLabel}<br/>200W <b>${D.below200w ? "已跌破" : "未跌破"}</b>`;
+  }
+}
+
+(async function loadLive() {
+  const g = (u) => fetch(u, { cache: "no-store" }).then((r) => r.json());
+  try {
+    const [t, d1, w1] = await Promise.all([
+      g("https://www.okx.com/api/v5/market/ticker?instId=BTC-USDT"),
+      g("https://www.okx.com/api/v5/market/candles?instId=BTC-USDT&bar=1D&limit=210"),
+      g("https://www.okx.com/api/v5/market/candles?instId=BTC-USDT&bar=1W&limit=210"),
+    ]);
+    const price = Number(t.data[0].last);
+    if (!price) throw new Error("no price");
+    const cl = (x) => x.data.map((r) => Number(r[4]));
+    const avg = (a, n) => a.slice(0, n).reduce((p, c) => p + c, 0) / n;
+    const c1 = cl(d1), cw = cl(w1);
+    const ma200 = avg(c1, 200), ma200w = avg(cw, 200);
+    let gain = 0, loss = 0;
+    for (let i = 0; i < 14; i++) { const df = c1[i] - c1[i + 1]; if (df >= 0) gain += df; else loss -= df; }
+    const rsi = loss === 0 ? 100 : 100 - 100 / (1 + (gain / 14) / (loss / 14));
+    const days = Math.floor((Date.now() - Date.UTC(2009, 0, 3)) / 86400000);
+    const V = Math.pow(10, -17.01 + 5.84 * Math.log10(days));
+    const ahr = (price / ma200) * (price / V);
+    const open24 = Number(t.data[0].open24h);
+    Object.assign(D, {
+      price, chg: ((price - open24) / open24) * 100,
+      hi: Number(t.data[0].high24h), lo: Number(t.data[0].low24h),
+      ma200, ma200w, rsi, ahr,
+      dist200: ((price - ma200) / ma200) * 100,
+      dist200w: ((price - ma200w) / ma200w) * 100,
+      below200w: price < ma200w,
+      prev30: c1[29],
+      ts: new Date(), live: true,
+    });
+    D.signal = ahr < 0.45 ? "强定投区 · STRONG BUY" : ahr <= 1.2 ? "定投区 · DCA" : "高估区 · WAIT";
+    D.action = ahr < 0.45 ? "分批建仓 / 场内定投" : ahr <= 1.2 ? "按计划定投" : "暂缓加仓";
+    try {
+      const fr = await g("https://api.alternative.me/fng/?limit=7");
+      const v = Number(fr.data[0].value);
+      if (v) {
+        D.fng = v;
+        D.fng7 = fr.data.slice(0, 7).map((x) => x.value).join("/");
+        D.fngLabel = String(fr.data[0].value_classification || "").toUpperCase();
+      }
+    } catch (e) { /* FNG 抓不到就保留快照值 */ }
+    rebuildReceipt();
+    console.log("[live] price=" + price + "  ahr999=" + ahr.toFixed(4));
+  } catch (e) {
+    console.warn("[live] 实时抓取失败，使用快照", e);
+  }
+})();
 
 // ================= 音效（Web Audio 合成，无素材） =================
 let AC = null;
