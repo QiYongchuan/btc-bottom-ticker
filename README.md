@@ -1,8 +1,10 @@
-# BTC 熊市抄底指标终端 · BTC Bottom Ticker
+﻿# BTC 熊市抄底指标终端 · BTC Bottom Ticker
 
 > 一个会**吐小票**的熊市抄底仪表盘。零密钥、零依赖、可跑在 ESP32 上。
 
 把所有「熊市该不该买」的公开指标，压成**一张 58mm 热敏小票**：BTC 现价、Ahr999 囤币指数、200 日均线偏离、200 周均线是否失守、RSI、恐慌贪婪指数，外加一句人话信号。
+
+> **在线体验（3D 咕咕机）**：https://qiyongchuan.github.io/btc-bottom-ticker/
 
 ![小票效果](shots/receipt-btc-bottom.png)
 

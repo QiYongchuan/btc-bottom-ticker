@@ -1,0 +1,592 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<title>咕咕机 · BTC 熊市定投小票</title>
+<style>
+  :root{
+    --bg:#f4f2ec; --ink:#1a1917; --muted:#6b655c; --accent:#1f5c3a;
+    --mono:"Cascadia Code","JetBrains Mono",Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:var(--sans);}
+  #app{position:relative;width:100%;height:100%;}
+  canvas{display:block;}
+  .ui{position:absolute;inset:0;pointer-events:none;}
+  .top{position:absolute;top:6%;left:5%;}
+  .kicker{font-family:var(--mono);font-size:13px;letter-spacing:.14em;color:var(--accent);
+          font-weight:700;text-transform:uppercase;margin-bottom:10px;}
+  h1{font-size:40px;letter-spacing:-.02em;line-height:1.12;font-weight:800;color:var(--ink);}
+  h1 em{font-style:normal;color:var(--accent);}
+  .sub{margin-top:10px;font-size:16px;color:var(--muted);line-height:1.5;}
+  .btnwrap{position:absolute;left:5%;bottom:9%;pointer-events:auto;display:flex;gap:12px;align-items:center;}
+  .btn{display:inline-flex;align-items:center;gap:10px;padding:15px 28px;border-radius:10px;
+       background:var(--ink);color:#fff;font-size:17px;font-weight:800;cursor:pointer;border:none;
+       font-family:var(--sans);box-shadow:0 6px 0 #00000022;transition:transform .06s,box-shadow .06s;}
+  .btn:active,.btn.pressed{transform:translateY(4px);box-shadow:0 2px 0 #00000022;}
+  .btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--ink);box-shadow:none;
+             font-size:15px;padding:13px 20px;}
+  .btn.ghost.on{opacity:1;pointer-events:auto;}
+  .hint{position:absolute;left:5%;bottom:6.2%;font-family:var(--mono);font-size:12.5px;color:var(--muted);}
+  .foot{position:absolute;left:5%;bottom:3.2%;font-family:var(--mono);font-size:11.5px;color:#a49c8d;}
+  .tagline{position:absolute;right:5%;bottom:9%;text-align:right;font-family:var(--mono);
+           font-size:12.5px;color:var(--muted);line-height:1.9;}
+  .tagline b{color:var(--ink);}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="ui">
+    <div class="top">
+      <div class="kicker">MEMOBIRD × OKX PUBLIC API</div>
+      <h1>让咕咕机，<em>打一张</em>熊市体检</h1>
+      <div class="sub">Ahr999、200 周均线、恐慌指数 —— 压成一张 58mm 小票。</div>
+    </div>
+    <div class="btnwrap">
+      <button class="btn" id="printBtn">🖨 打印一张</button>
+      <button class="btn ghost" id="saveBtn">⬇ 保存小票</button>
+    </div>
+    <div class="tagline">
+      Ahr999 <b>0.2617</b><br/>
+      FNG <b>19</b> 极度恐惧<br/>
+      200W <b>已跌破</b>
+    </div>
+    <div class="hint">OKX 公开行情 · 零密钥 · 4/5 指标来自 OKX</div>
+    <div class="foot">我真的没有拼多多 出品 · 非投资建议</div>
+  </div>
+  <canvas id="c"></canvas>
+</div>
+
+<script type="importmap">{ "imports": { "three": "./three.module.js" } }</script>
+<script type="module">
+import * as THREE from "./three.module.js";
+import { RoundedBoxGeometry } from "./RoundedBoxGeometry.js";
+
+const cv = document.getElementById("c");
+const app = document.getElementById("app");
+
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.localClippingEnabled = true;
+cv.addEventListener("webglcontextlost", (e) => e.preventDefault(), false);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf4f2ec);
+scene.fog = new THREE.Fog(0xf4f2ec, 14, 30);
+
+const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+
+// ---------- 灯 ----------
+scene.add(new THREE.HemisphereLight(0xfffaf0, 0xd2c8b6, 1.25));
+const key = new THREE.DirectionalLight(0xffffff, 2.0);
+key.position.set(-3.4, 6.4, 3.6);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.near = 1; key.shadow.camera.far = 22;
+const D = 5.2;
+key.shadow.camera.left = -D; key.shadow.camera.right = D;
+key.shadow.camera.top = D; key.shadow.camera.bottom = -D;
+key.shadow.bias = -0.0007; key.shadow.radius = 3;
+scene.add(key);
+const rim = new THREE.DirectionalLight(0xdfe8ff, 0.5); rim.position.set(4.5, 3, -4); scene.add(rim);
+const fill = new THREE.DirectionalLight(0xffffff, 0.32); fill.position.set(2, 1.5, 5); scene.add(fill);
+
+// ---------- 桌面 ----------
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60),
+  new THREE.MeshStandardMaterial({ color: 0xeee9dd, roughness: 0.96 })
+);
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+// ---------- 背景墙（贴小票用） ----------
+const WALL_Z = -1.55;
+const wall = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 24),
+  new THREE.MeshStandardMaterial({ color: 0xe9e3d5, roughness: 0.98 })
+);
+wall.position.set(0, 9, WALL_Z);
+wall.receiveShadow = true;
+scene.add(wall);
+
+// ================= 咕咕机 =================
+const BODY_W = 1.30, BODY_H = 0.62, BODY_D = 1.00;
+const SLOT_Y = 0.80;
+const printer = new THREE.Group();
+scene.add(printer);
+
+const whiteShell = new THREE.MeshStandardMaterial({ color: 0xf7f4ec, roughness: 0.48, metalness: 0.03 });
+const orangeBand = new THREE.MeshStandardMaterial({ color: 0xe9a04a, roughness: 0.55 });
+const darkSlot   = new THREE.MeshStandardMaterial({ color: 0x2a2823, roughness: 0.9 });
+const metalBar   = new THREE.MeshStandardMaterial({ color: 0xb9b6ad, roughness: 0.35, metalness: 0.8 });
+
+const body = new THREE.Mesh(new RoundedBoxGeometry(BODY_W, BODY_H, BODY_D, 8, 0.16), whiteShell);
+body.position.y = BODY_H / 2 + 0.02; body.castShadow = true; body.receiveShadow = true;
+printer.add(body);
+
+const lid = new THREE.Mesh(new RoundedBoxGeometry(BODY_W - 0.04, 0.30, BODY_D - 0.03, 8, 0.13), whiteShell);
+lid.position.y = BODY_H + 0.0; lid.castShadow = true;
+printer.add(lid);
+
+const band = new THREE.Mesh(new RoundedBoxGeometry(BODY_W - 0.02, 0.16, BODY_D - 0.01, 8, 0.07), orangeBand);
+band.position.y = 0.11; band.castShadow = true;
+printer.add(band);
+
+const slotRecess = new THREE.Mesh(new RoundedBoxGeometry(BODY_W - 0.26, 0.05, 0.13, 4, 0.02), darkSlot);
+slotRecess.position.set(0, SLOT_Y - 0.015, -0.02);
+printer.add(slotRecess);
+
+const tearBar = new THREE.Mesh(new THREE.BoxGeometry(BODY_W - 0.24, 0.022, 0.028), metalBar);
+tearBar.position.set(0, SLOT_Y + 0.012, 0.055);
+printer.add(tearBar);
+
+function logoTexture() {
+  const W = 1024, H = 256;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = "#b9b3a6";
+  g.font = 'bold 92px "Segoe UI", "Microsoft YaHei", sans-serif';
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText("MEMOBIRD", W / 2 - 90, H / 2);
+  g.beginPath(); g.arc(W / 2 + 190, H / 2 - 18, 20, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(W / 2 + 178, H / 2 + 30, 15, 0, Math.PI * 2); g.fill();
+  g.font = 'bold 62px "Microsoft YaHei", sans-serif';
+  g.fillText("咕咕机", W / 2 + 330, H / 2 + 6);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
+  return t;
+}
+const logo = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.95, 0.2375),
+  new THREE.MeshBasicMaterial({ map: logoTexture(), transparent: true, opacity: 0.85 })
+);
+logo.position.set(0, 0.42, BODY_D / 2 + 0.006);
+printer.add(logo);
+
+const led = new THREE.Mesh(
+  new THREE.SphereGeometry(0.028, 16, 12),
+  new THREE.MeshStandardMaterial({ color: 0x6fd08a, emissive: 0x2f7a45, emissiveIntensity: 1.6 })
+);
+led.position.set(BODY_W / 2 - 0.18, 0.30, BODY_D / 2 + 0.002);
+printer.add(led);
+
+// ================= 小票（高清纹理） =================
+const REC_W = 0.78, REC_H = 2.30;
+const TEX_W = 1040, TEX_H = 3120;   // 2x 分辨率，兼顾清晰与热敏纸质感
+let receiptCanvas = null;
+
+function makeReceiptTexture() {
+  const W = TEX_W, H = TEX_H;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  receiptCanvas = c;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#111";
+  const M1 = 'bold 60px "Cascadia Code", Consolas, monospace';
+  const M2 = 'bold 92px "Cascadia Code", Consolas, monospace';
+  const M3 = '44px "Cascadia Code", Consolas, monospace';
+  const M4 = 'bold 52px "Cascadia Code", Consolas, monospace';
+  const txt = (t, x, y, f, a = "left") => { g.font = f; g.textAlign = a; g.fillText(t, x, y); };
+  const dashed = (y) => { g.save(); g.setLineDash([14, 14]); g.strokeStyle = "#333"; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(68, y); g.lineTo(W - 68, y); g.stroke(); g.restore(); };
+
+  txt("BTC 熊市定投小票", W / 2, 184, M1, "center");
+  txt("OKX 公开行情 · 零密钥 · 0 Gas", W / 2, 256, M3, "center");
+  g.fillRect(68, 316, W - 136, 8);
+
+  txt("BTC/USDT", 68, 452, M4);
+  txt("$59,265.50", W - 68, 452, M2, "right");
+  txt("24h 涨跌", 68, 536, M3);   txt("+1.14%", W - 68, 536, M3, "right");
+  txt("24h 高 / 低", 68, 604, M3); txt("60,999 / 58,240", W - 68, 604, M3, "right");
+  dashed(660);
+
+  txt("▶ AHR999 囤币指数", 68, 744, M3);
+  txt("0.2617", 68, 848, M2);
+  txt("抄底区", W - 68, 848, M3, "right");
+  g.strokeStyle = "#111"; g.lineWidth = 5; g.strokeRect(68, 896, W - 136, 52);
+  g.fillStyle = "#111"; g.fillRect(74, 902, Math.round((0.2617 / 1.2) * (W - 148)), 40);
+  txt("0", 68, 1004, M3); txt("1.2", W - 68, 1004, M3, "right");
+  dashed(1048);
+
+  const row = (k, v, y) => { txt(k, 68, y, M3); txt(v, W - 68, y, M3, "right"); };
+  row("200 日均线", "$71,578.96", 1148);
+  row("偏离", "-17.20%", 1216);
+  dashed(1272);
+
+  txt("▶ 恐慌与贪婪指数", 68, 1356, M3);
+  txt("19", 68, 1460, M2);
+  txt("EXTREME FEAR", W - 68, 1460, M3, "right");
+  row("近 7 日", "19/11/10/12/11/13/11", 1536);
+  dashed(1592);
+
+  txt("▶ 长期成本线", 68, 1676, M3);
+  row("200 周均线", "$68,495.08", 1764);
+  row("是否跌破", "已跌破 -13.47%", 1832);
+  row("RSI(14)", "35.2", 1900);
+  dashed(1956);
+
+  g.strokeStyle = "#111"; g.lineWidth = 8; g.strokeRect(68, 2008, W - 136, 208);
+  txt("SIGNAL", W / 2, 2084, M3, "center");
+  txt("强定投区 · STRONG BUY", W / 2, 2172, M1, "center");
+  row("动作建议", "分批建仓 / 场内定投", 2280);
+  dashed(2336);
+
+  const bars = [72,70,66,61,58,63,60,55,52,49,45,41,38,42,36,33,30,34,28,25,22,19,17,21,16,13,10,8,12,9];
+  const maxB = Math.max(...bars), bw = (W - 136) / bars.length;
+  bars.forEach((b, i) => {
+    const h = Math.round((b / maxB) * 300);
+    g.fillRect(68 + i * bw + 4, 2660 - h, bw - 8, h);
+  });
+  txt("30 日前 $77,982.50", 68, 2724, M3);
+  txt("今日 $59,265.50", W - 68, 2724, M3, "right");
+  dashed(2784);
+
+  const now = new Date();
+  const tsStr = now.getFullYear() + "-" +
+    String(now.getMonth() + 1).padStart(2, "0") + "-" +
+    String(now.getDate()).padStart(2, "0") + " " +
+    String(now.getHours()).padStart(2, "0") + ":" +
+    String(now.getMinutes()).padStart(2, "0") + ":" +
+    String(now.getSeconds()).padStart(2, "0") + " (UTC+8)";
+  txt(tsStr, W / 2, 2864, M3, "center");
+  txt("数据源 OKX /api/v5 + alternative.me", W / 2, 2924, M3, "center");
+  txt("非投资建议 · 仅作工具演示", W / 2, 2984, M3, "center");
+  txt("我真的没有拼多多 出品", W / 2, 3064, 'bold 46px "Cascadia Code", Consolas, monospace', "center");
+
+  // 热敏纸质感：轻微噪点 + 降对比
+  const img = g.getImageData(0, 0, W, H);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i] > 200) {
+      const n = (Math.random() - 0.5) * 10;
+      d[i] = Math.min(255, 250 + n);
+      d[i + 1] = Math.min(255, 250 + n);
+      d[i + 2] = Math.min(255, 248 + n);
+    }
+  }
+  g.putImageData(img, 0, 0);
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 16;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  return t;
+}
+
+const clipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(SLOT_Y - 0.005));
+const receiptMat = new THREE.MeshStandardMaterial({
+  map: makeReceiptTexture(), roughness: 0.93, side: THREE.DoubleSide,
+  clippingPlanes: [clipPlane], clipShadows: true,
+});
+const receipt = new THREE.Mesh(new THREE.PlaneGeometry(REC_W, REC_H, 1, 24), receiptMat);
+receipt.castShadow = true;
+scene.add(receipt);
+
+const rpos = receipt.geometry.attributes.position;
+const rbase = rpos.array.slice();
+function bendPaper(amount) {
+  for (let i = 0; i < rpos.count; i++) {
+    const y = rbase[i * 3 + 1];
+    const z = amount * Math.pow(Math.max(0, (REC_H / 2 - y) / REC_H), 2) * 5;
+    rpos.array[i * 3 + 2] = z;
+  }
+  rpos.needsUpdate = true;
+}
+
+// ================= 音效（Web Audio 合成，无素材） =================
+let AC = null;
+function ensureAudio() {
+  if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+  if (AC.state === "suspended") AC.resume();
+  return AC;
+}
+function noiseBuffer(ac, sec = 2) {
+  const b = ac.createBuffer(1, ac.sampleRate * sec, ac.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return b;
+}
+function playClick() {
+  const ac = ensureAudio();
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = "square"; o.frequency.value = 1200;
+  g.gain.setValueAtTime(0.10, ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.05);
+  o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.06);
+}
+function playFeed(durSec) {
+  const ac = ensureAudio();
+  const src = ac.createBufferSource(); src.buffer = noiseBuffer(ac, 2); src.loop = true;
+  const bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1800; bp.Q.value = 1.1;
+  const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 600;
+  const am = ac.createGain(); am.gain.value = 0.34;
+  const g = ac.createGain();
+  const lfo = ac.createOscillator(); lfo.type = "square"; lfo.frequency.value = 26;
+  const lfoG = ac.createGain(); lfoG.gain.value = 0.30;
+  lfo.connect(lfoG).connect(am.gain);
+  g.gain.setValueAtTime(0.0, ac.currentTime);
+  g.gain.linearRampToValueAtTime(0.16, ac.currentTime + 0.10);
+  g.gain.setValueAtTime(0.16, ac.currentTime + durSec - 0.15);
+  g.gain.linearRampToValueAtTime(0.0, ac.currentTime + durSec);
+  src.connect(bp).connect(hp).connect(am).connect(g).connect(ac.destination);
+  src.start(); lfo.start();
+  src.stop(ac.currentTime + durSec + 0.05); lfo.stop(ac.currentTime + durSec + 0.05);
+}
+function playTear() {
+  const ac = ensureAudio();
+  const src = ac.createBufferSource(); src.buffer = noiseBuffer(ac, 0.5);
+  const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 2600;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.30, ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.34);
+  src.connect(hp).connect(g).connect(ac.destination);
+  src.start(); src.stop(ac.currentTime + 0.36);
+}
+
+// ================= 时间轴 =================
+const DUR = 12;
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const lerp = (a, b, t) => a + (b - a) * t;
+const btn = document.getElementById("printBtn");
+const lastCamP = new THREE.Vector3(1.02, 1.80, 3.70);
+const lastCamL = new THREE.Vector3(-0.04, 0.78, 0);
+const saveBtn = document.getElementById("saveBtn");
+
+// 全景机位（首屏就是全景，不再怼镜头）
+// 首屏：近景全景，机器占画面足够大但不怼镜头
+const CAM_NEAR = { p: new THREE.Vector3(1.02, 1.80, 3.70), l: new THREE.Vector3(-0.04, 0.78, 0) };
+// 出纸完成后的全景（能装下整张纸）
+const CAM_WIDE = { p: new THREE.Vector3(1.72, 2.78, 6.15), l: new THREE.Vector3(-0.52, 1.42, 0) };
+// 结尾：推近看墙上的小票
+const CAM_END  = { p: new THREE.Vector3(1.45, 2.45, 4.90), l: new THREE.Vector3(0.00, 1.26, -0.90) };
+
+// 小票贴墙终点
+const STICK = { x: 0.08, y: 1.62, z: WALL_Z + 0.012, scale: 0.86 };
+
+function seek(t) {
+  t = Math.max(0, Math.min(t, DUR));   // 不取模：结尾停住，小票一直贴在墙上
+
+  led.material.emissiveIntensity = 1.1 + Math.sin(t * 3.2) * 0.5;
+
+  // ---- 出纸 ----
+  let paperY = SLOT_Y - REC_H / 2 - 0.06;
+  let bendAmt = 0.02;
+
+  if (t >= 1.5) {
+    const e = easeOutCubic(clamp01((t - 1.5) / 3.4));
+    paperY = lerp(SLOT_Y - REC_H / 2 - 0.06, SLOT_Y + REC_H / 2 + 0.05, e);
+    bendAmt = lerp(0.02, 0.09, e);
+  }
+
+  // ---- 5.1 / 5.5 撕纸后：飞向背景墙，贴上去 ----
+  let px = 0, py = paperY, pz = 0.06;
+  let rotX = -0.012, rotZ = 0, sc = 1;
+  let clipping = true;
+
+  if (t >= 5.30) {
+    const e = easeInOut(clamp01((t - 5.30) / 1.7));
+    px = lerp(0, STICK.x, e);
+    py = lerp(SLOT_Y + REC_H / 2 + 0.05, STICK.y, e);
+    pz = lerp(0.06, STICK.z, e);
+    rotX = lerp(-0.012, 0, e);
+    rotZ = lerp(0, -0.016, e);
+    sc = lerp(1, STICK.scale, e);
+    if (e > 0.995) clipping = false;
+  }
+
+  // 出纸过程中的轻微抖动
+  if (t > 1.5 && t < 5.0) {
+    rotX += Math.sin((t - 1.5) * 9) * 0.007 * (1 - clamp01((t - 1.5) / 3.5));
+    rotZ = Math.sin(t * 1.7) * 0.004;
+  }
+
+  receiptMat.clippingPlanes = clipping ? [clipPlane] : [];
+  receipt.position.set(px, py, pz);
+  receipt.rotation.x = rotX;
+  receipt.rotation.z = rotZ;
+  receipt.scale.setScalar(sc);
+  bendPaper(clipping ? bendAmt : 0.01);
+
+  // ---- 机位 ----
+  let camP = CAM_NEAR.p.clone();
+  let camL = CAM_NEAR.l.clone();
+  // 5.0-6.2 拉远到全景（此时纸已完全吐出）
+  if (t >= 5.0) {
+    const e = easeInOut(clamp01((t - 5.0) / 1.2));
+    camP.lerp(CAM_WIDE.p, e);
+    camL.lerp(CAM_WIDE.l, e);
+  }
+  // 7.6 之后推近看墙上的小票
+  if (t >= 7.6) {
+    const e = easeInOut(clamp01((t - 7.6) / 2.0));
+    const from = t - 5.0 >= 1.2 ? CAM_WIDE : CAM_NEAR;
+    camP.copy(from.p).lerp(CAM_END.p, easeInOut(clamp01((t - 5.0) / 1.2)) * 0 + e);
+    camL.copy(from.l).lerp(CAM_END.l, e);
+  }
+  camP.x += Math.sin(t * 0.55) * 0.015;
+  camP.y += Math.sin(t * 0.85) * 0.010;
+
+  camera.position.copy(camP);
+  camera.lookAt(camL);
+  lastCamP.copy(camP); lastCamL.copy(camL);
+
+  btn.classList.toggle("pressed", t > 1.2 && t < 1.55);
+}
+
+function resize(w, h) {
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+resize(app.clientWidth, app.clientHeight);
+
+window.__dur = DUR;
+window.__seek = (t) => { seek(t); renderer.render(scene, camera); };
+window.__resize = resize;
+
+// ================= 交互层 =================
+let playing = false, playT0 = 0;
+let freeZoom = 1;
+const timers = [];
+const clearTimers = () => { timers.forEach(clearTimeout); timers.length = 0; };
+
+// --- 自由视角（滚轮推拉）---
+function applyFreeCamera() {
+  const dir = lastCamP.clone().sub(lastCamL);
+  const dist = dir.length();
+  dir.normalize();
+  camera.position.copy(lastCamL).addScaledVector(dir, dist * freeZoom);
+  camera.lookAt(lastCamL);
+}
+cv.addEventListener("wheel", (e) => {
+  if (playing) return;
+  e.preventDefault();
+  freeZoom = Math.max(0.55, Math.min(2.0, freeZoom * (1 + Math.sign(e.deltaY) * 0.09)));
+  applyFreeCamera();
+  renderer.render(scene, camera);
+}, { passive: false });
+
+// --- 拖动小票贴墙 ---
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const wallPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -WALL_Z);
+let dragging = false;
+const dragOffset = new THREE.Vector3();
+let stuck = false;
+
+function hitWall(ev) {
+  const r = cv.getBoundingClientRect();
+  ndc.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+  ndc.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  const p = new THREE.Vector3();
+  return raycaster.ray.intersectPlane(wallPlane, p) ? p : null;
+}
+function overReceipt(ev) {
+  const r = cv.getBoundingClientRect();
+  ndc.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+  ndc.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  return raycaster.intersectObject(receipt, false).length > 0;
+}
+
+cv.addEventListener("pointerdown", (ev) => {
+  if (playing || !stuck) return;
+  const p = hitWall(ev);
+  if (!p) return;
+  if (overReceipt(ev)) {
+    dragOffset.copy(receipt.position).sub(p);   // 抓取点在票上的相对位置
+  } else {
+    dragOffset.set(0, 0, 0);                     // 点空白墙 = 移过去
+  }
+  dragging = true;
+  cv.style.cursor = "grabbing";
+  cv.setPointerCapture(ev.pointerId);
+});
+
+cv.addEventListener("pointermove", (ev) => {
+  if (!stuck) return;
+  if (!dragging) {
+    cv.style.cursor = overReceipt(ev) ? "grab" : "default";
+    return;
+  }
+  const p = hitWall(ev);
+  if (!p) return;
+  const np = p.clone().add(dragOffset);
+  // 限制在墙面可视范围内
+  receipt.position.set(
+    Math.max(-2.6, Math.min(2.6, np.x)),
+    Math.max(0.45, Math.min(2.75, np.y)),
+    STICK.z
+  );
+  receipt.rotation.x = 0;
+  receipt.rotation.z = 0;
+  receipt.scale.setScalar(STICK.scale);
+  applyFreeCamera();
+  renderer.render(scene, camera);
+});
+
+cv.addEventListener("pointerup", (ev) => {
+  if (!dragging) return;
+  dragging = false;
+  cv.style.cursor = "grab";
+  try { cv.releasePointerCapture(ev.pointerId); } catch (e) {}
+});
+
+// --- 播放 ---
+btn.addEventListener("click", () => {
+  if (playing) return;
+  playing = true; stuck = false;
+  playT0 = performance.now() / 1000;
+  freeZoom = 1;
+  clearTimers();
+  try { ensureAudio(); playClick(); } catch (e) { console.warn("audio 不可用", e); }
+  timers.push(setTimeout(() => { try { playFeed(3.4); } catch (e) {} }, 1500));
+  timers.push(setTimeout(() => { try { playTear(); } catch (e) {} }, 5050));
+});
+
+// --- 主循环 ---
+function tick() {
+  requestAnimationFrame(tick);
+  if (window.__recording) return;          // 录制时由外部逐帧驱动
+  if (playing) {
+    const t = performance.now() / 1000 - playT0;
+    if (t >= DUR) {
+      seek(DUR);
+      playing = false;
+      stuck = true;                         // 动画结束 → 可拖动
+      cv.style.cursor = "grab";
+    } else {
+      seek(t);
+    }
+  } else {
+    applyFreeCamera();
+  }
+  renderer.render(scene, camera);           // ← 每帧统一在这里渲染（之前漏了）
+}
+tick();
+
+// --- 保存小票 ---
+saveBtn.addEventListener("click", () => {
+  if (!receiptCanvas) return;
+  const a = document.createElement("a");
+  a.download = "BTC-熊市定投小票-我真的没有拼多多.png";
+  a.href = receiptCanvas.toDataURL("image/png");
+  a.click();
+});
+
+window.__seek(0);
+window.__ready = true;
+window.__setRecording = (v) => { window.__recording = v; };
+</script>
+</body>
+</html>
