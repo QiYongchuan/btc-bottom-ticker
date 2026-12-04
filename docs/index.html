@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"/>
@@ -52,6 +52,7 @@
       <button class="btn" id="printBtn">🖨 打印一张</button>
       <button class="btn ghost" id="saveBtn">⬇ 保存小票</button>
       <button class="btn ghost" id="shareBtn">🔗 分享</button>
+      <button class="btn ghost" id="clearBtn">🧹 清空墙</button>
     </div>
     <div class="tagline">
       Ahr999 <b>0.2617</b><br/>
@@ -187,7 +188,7 @@ printer.add(led);
 const REC_W = 0.78, REC_H = 2.30;
 
 // 票面数据（默认用快照；页面加载后会尝试抓 OKX 实时数据覆盖）
-const D = {
+let D = {
   price: 59265.50, chg: 1.14, hi: 60999.2, lo: 58240.2,
   ma200: 71578.96, dist200: -17.20, ma200w: 68495.08,
   below200w: true, dist200w: -13.47, rsi: 35.2,
@@ -204,6 +205,7 @@ const fmtShort = (n) => Math.round(Number(n)).toLocaleString("en-US");
 const fmtPct = (n) => (n > 0 ? "+" : "") + Number(n).toFixed(2) + "%";
 const TEX_W = 1040, TEX_H = 3120;   // 2x 分辨率，兼顾清晰与热敏纸质感
 let receiptCanvas = null;
+let currentSnap = null;             // 当前票面的数据快照（写档时用）
 
 function makeReceiptTexture() {
   const W = TEX_W, H = TEX_H;
@@ -312,6 +314,7 @@ const receiptMat = new THREE.MeshStandardMaterial({
 const receipt = new THREE.Mesh(new THREE.PlaneGeometry(REC_W, REC_H, 1, 24), receiptMat);
 receipt.castShadow = true;
 scene.add(receipt);
+currentSnap = snapOf(D);            // 记下初始票面数据
 
 const rpos = receipt.geometry.attributes.position;
 const rbase = rpos.array.slice();
@@ -327,6 +330,7 @@ function bendPaper(amount) {
 // ================= 实时行情（OKX 公开接口，CORS 已放行） =================
 function rebuildReceipt() {
   const tex = makeReceiptTexture();
+  currentSnap = snapOf(D);          // 实时数据更新后，票面快照跟着更新
   if (receipt.material.map) receipt.material.map.dispose();
   receipt.material.map = tex;
   receipt.material.needsUpdate = true;
@@ -593,6 +597,7 @@ function freezeActive() {
   c.position.copy(receipt.position);
   c.rotation.copy(receipt.rotation);
   c.scale.copy(receipt.scale);
+  c.userData.snap = currentSnap || snapOf(D);   // ← 跟着票面数据一起存档
   scene.add(c);
   stuckList.push(c);
   // 超出上限：移除最早的一张
@@ -602,6 +607,94 @@ function freezeActive() {
     old.geometry.dispose();
     old.material.dispose();
   }
+  saveWall();                                     // ← 每次贴墙都落盘
+}
+
+// ===== 墙面存档：把打印过的小票存进 localStorage =====
+// 只存「数据快照 + 位置」，重开时按快照重绘纹理，不存 3D 网格。
+const STORE_KEY = "btcTicker.wall.v1";
+const STORE_MAX = 5;
+
+function snapOf(src) {
+  return {
+    price: src.price, chg: src.chg, hi: src.hi, lo: src.lo,
+    ma200: src.ma200, dist200: src.dist200, ma200w: src.ma200w,
+    below200w: !!src.below200w, dist200w: src.dist200w, rsi: src.rsi,
+    ahr: src.ahr, fng: src.fng, fngLabel: src.fngLabel, fng7: src.fng7,
+    signal: src.signal, action: src.action, prev30: src.prev30,
+    ts: (src.ts instanceof Date ? src.ts : new Date(src.ts)).toISOString(),
+    live: !!src.live,
+  };
+}
+
+function saveWall() {
+  try {
+    const items = stuckList
+      .filter((m) => m.userData && m.userData.snap)
+      .map((m) => ({
+        snap: m.userData.snap,
+        pos: { x: +m.position.x.toFixed(4), y: +m.position.y.toFixed(4), z: +m.position.z.toFixed(4) },
+        rotZ: +m.rotation.z.toFixed(4),
+      }));
+    localStorage.setItem(STORE_KEY, JSON.stringify({ v: 1, n: items.length, at: Date.now(), items }));
+  } catch (e) {
+    console.warn("[wall] 存档失败（可能是隐私模式）", e);
+  }
+}
+
+function clearWallStore() {
+  try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+}
+
+function addStuckFromSnap(snap, pos, rotZ) {
+  // 临时把 D 换成快照 → 重绘纹理 → 还原
+  const prev = D;
+  D = Object.assign({}, snap, { ts: new Date(snap.ts) });
+  const tex = makeReceiptTexture();
+  D = prev;
+
+  const mat = receiptMat.clone();
+  mat.map = tex;
+  mat.clippingPlanes = [];
+  mat.clipShadows = false;
+  mat.needsUpdate = true;
+
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(REC_W, REC_H), mat);
+  m.position.set(pos && pos.x != null ? pos.x : 0, pos && pos.y != null ? pos.y : 1.55, STICK.z);
+  m.rotation.set(0, 0, rotZ || 0);
+  m.scale.setScalar(STICK.scale);
+  m.castShadow = true;
+  m.userData.snap = snap;
+  scene.add(m);
+  stuckList.push(m);
+  return m;
+}
+
+function loadWall() {
+  let raw = null;
+  try { raw = localStorage.getItem(STORE_KEY); } catch (e) { return 0; }
+  if (!raw) return 0;
+  let j;
+  try { j = JSON.parse(raw); } catch (e) { clearWallStore(); return 0; }
+  if (!j || j.v !== 1 || !Array.isArray(j.items)) { clearWallStore(); return 0; }
+  for (const it of j.items.slice(-STORE_MAX)) {
+    if (!it || !it.snap) continue;
+    try { addStuckFromSnap(it.snap, it.pos, it.rotZ); } catch (e) { console.warn("[wall] 恢复失败", e); }
+  }
+  return stuckList.length;
+}
+
+function resetWall() {
+  while (stuckList.length) {
+    const m = stuckList.pop();
+    scene.remove(m);
+    try { m.geometry.dispose(); } catch (e) {}
+    try { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } catch (e) {}
+  }
+  clearWallStore();
+  receipt.visible = true;
+  stuck = false;
+  spotIdx = 0;
 }
 
 function hitWall(ev) {
@@ -666,6 +759,7 @@ cv.addEventListener("pointerup", (ev) => {
   dragging = false;
   cv.style.cursor = "grab";
   try { cv.releasePointerCapture(ev.pointerId); } catch (e) {}
+  saveWall();                                  // ← 拖完记住新位置
 });
 
 // --- 播放 ---
@@ -674,6 +768,7 @@ btn.addEventListener("click", () => {
   if (stuck) freezeActive();          // ← 上一张先钉在墙上，再打新的
   spotIdx = stuckList.length % SPOTS.length;   // 新的一张换位置，避免叠在一起
   playing = true; stuck = false;
+  receipt.visible = true;             // ← 恢复上次清空/隐藏的当前票
   playT0 = performance.now() / 1000;
   freeZoom = 1;
   clearTimers();
@@ -736,6 +831,7 @@ window.__printStart = () => {
   if (stuck) freezeActive();
   spotIdx = stuckList.length % SPOTS.length;
   stuck = false; playing = false;
+  receipt.visible = true;
 };
 window.__setZoom = (z) => {
   freeZoom = z;
@@ -753,8 +849,39 @@ saveBtn.addEventListener("click", () => {
   a.click();
 });
 
+// --- 清空墙面 ---
+document.getElementById("clearBtn").addEventListener("click", () => {
+  resetWall();
+  renderer.render(scene, camera);
+  toast("墙面已清空，下次打印重新开始");
+});
+
+// --- 恢复上次的墙面 ---
+const restoredCount = loadWall();
+if (restoredCount > 0) {
+  stuck = true;                     // 恢复的票可以直接拖
+  receipt.visible = false;          // 本次还没打新票，先不显示“当前票”
+  spotIdx = stuckList.length % SPOTS.length;
+  cv.style.cursor = "grab";
+  console.log("[wall] 已恢复 " + restoredCount + " 张历史小票");
+}
+rebuildReceipt();                   // 修复 receiptCanvas：存档重建时被覆盖过
+
 window.__seek(0);
+
+// 有历史小票 → 开机直接把镜头给到「票墙」，让用户先看见自己的存档
+if (restoredCount > 0) {
+  lastCamP.copy(CAM_END.p);
+  lastCamL.copy(CAM_END.l);
+  freeZoom = 1.12;
+  applyFreeCamera();
+  renderer.render(scene, camera);
+  setTimeout(() => toast("已恢复 " + restoredCount + " 张历史小票"), 700);
+}
+
 window.__ready = true;
+window.__restoredCount = () => restoredCount;
+window.__clearWall = () => { resetWall(); renderer.render(scene, camera); };
 window.__setRecording = (v) => { window.__recording = v; };
 </script>
 </body>
